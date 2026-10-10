@@ -1,0 +1,17 @@
+============================================================
+                 EDWIN'S COMPUTER COMPANY                   
+               OFFICIAL TRANSACTION RECEIPT                 
+------------------------------------------------------------
+Customer Name  : Edwin
+Contact Number : 01119878934
+------------------------------------------------------------
+[Purchased Hardware & Accessories]
+[Booked Repair Services]
+11:00 - 13:00 (Slot 2) ... RM 100
+------------------------------------------------------------
+Grand Total Amount : RM 100
+Cash Tendered      : RM 150
+Change Due         : RM 50
+============================================================
+   Thank you for choosing Edwin's Computer Company!         
+============================================================
