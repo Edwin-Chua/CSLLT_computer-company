@@ -1,6 +1,6 @@
 ; ==============================================================================
-; File: test1.asm
-; Project: Edwin's Computer Company - Computer Sales & Repair System
+; File: computer_shop.asm
+; Project: Edwin's Computer Company - Customer Sales & Repair Kiosk
 ; Module: CT073-3-2 Computer System Low Level Techniques (Level 2, APU)
 ; Student: Chua Siong Zheng (TP076617)
 ; Target Architecture: x86 (32-bit Linux ELF)
@@ -10,88 +10,54 @@
 ; Core Assembly Constructs Demonstrated:
 ;   1. Arithmetic Operations:
 ;      - ADD: Summing cart subtotal (price * qty), adding repair slot fees (RM 100),
-;             restoring stock on cart item removal, staff inventory restocking.
+;             restoring stock on cart item removal.
 ;      - SUB: Inventory deduction upon sale, reducing cart item quantities,
-;             deducting removed costs from subtotal, staff damaged stock write-off,
-;             change calculation at checkout (Change = Cash Tendered - Total Bill).
+;             deducting removed costs from subtotal, calculating change due (Cash - Total).
 ;   2. Loops:
-;      - Iterating through 10 hardware items to print catalog and stock tables.
-;      - Iterating through 4 service/repair slots to display availability.
-;      - Traversing cart arrays to print cart summary and write official receipt.
-;      - Resetting memory arrays and digit conversion loops.
-;   3. Jumps:
-;      - Conditional Branching: je, jne, jl, jg, jle, jge, ja, jb for menu choices,
-;        PIN verification, stock checks, cash validation, and slot availability.
-;      - Unconditional Branching: jmp for menu control loops.
+;      - Iterative loops for traversing hardware catalog and service slot schedules.
+;      - Array processing loops for cart inspection and receipt line items.
+;      - Cart restoration loops returning unpurchased items to stock upon customer logout.
+;   3. Branching / Jumps:
+;      - Conditional jumps: je, jne, jl, jg, jle, jge, ja, jb for menu routing,
+;        name validation, stock availability checks, and payment verification.
+;      - Unconditional jumps: jmp for control flow loops.
 ;   4. Linux Kernel Syscalls (int 0x80):
-;      - sys_read (3), sys_write (4), sys_close (6), sys_creat (8), sys_exit (1).
-;      - Official transaction receipt generated and saved directly to 'receipt.txt'.
+;      - sys_read (3), sys_write (4), sys_exit (1).
 ; ==============================================================================
 
 section .data
-    ; --------------------------------------------------------------------------
     ; System Headers & Banners
-    ; --------------------------------------------------------------------------
-    banner_main db 10, \
+    banner_welcome db 10, \
         "============================================================", 10, \
         "                 EDWIN'S COMPUTER COMPANY                   ", 10, \
-        "               COMPUTER SALES & REPAIR SYSTEM               ", 10, \
-        "============================================================", 10, \
-        "  [1] New Customer Order (Counter Sales & Service Booking)", 10, \
-        "  [2] Staff Back-Office Portal (Stock Adjustment & Slots)", 10, \
-        "  [0] Exit / Shutdown System", 10, \
-        "============================================================", 10, \
-        "Enter selection (0-2): ", 0
+        "           CUSTOMER SALES & SERVICE ORDER KIOSK             ", 10, \
+        "============================================================", 10, 0
 
-    banner_cust db 10, \
+    banner_menu db 10, \
         "============================================================", 10, \
-        "              CUSTOMER SALES & SERVICE COUNTER              ", 10, \
+        "              CUSTOMER ORDER & SERVICE MENU                 ", 10, \
         "============================================================", 10, \
-        "  [1] Browse & Add Hardware Items", 10, \
-        "  [2] Book Service / Repair Time Slot (RM 100)", 10, \
-        "  [3] View Current Cart & Subtotal", 10, \
-        "  [4] Modify / Remove Item from Cart (ADD / SUB)", 10, \
-        "  [5] Checkout & Cash Payment (Print & Save Receipt)", 10, \
-        "  [0] Cancel Transaction & Return to Main Menu", 10, \
-        "============================================================", 10, \
-        "Select Option (0-5): ", 0
-
-    banner_staff db 10, \
-        "============================================================", 10, \
-        "       STAFF BACK-OFFICE PORTAL - EDWIN'S COMPUTER CO       ", 10, \
-        "============================================================", 10, \
-        "  [1] View Real-Time Inventory Stock Levels", 10, \
-        "  [2] Restock Inventory (Shipment Delivery - ADD)", 10, \
-        "  [3] Write-Off Defective/Damaged Stock (SUB)", 10, \
-        "  [4] Service & Repair Slot Management (Re-open Slots)", 10, \
-        "  [0] Return to Main Menu", 10, \
+        "  [1] Browse & Buy Items", 10, \
+        "  [2] Book Service Slot", 10, \
+        "  [3] View Current Cart", 10, \
+        "  [4] Checkout", 10, \
+        "  [0] Logout", 10, \
         "============================================================", 10, \
         "Select Option (0-4): ", 0
 
-    ; Common Prompts and Messages
-    prompt_pin          db "Enter 4-Digit Staff PIN: ", 0
-    msg_pin_denied      db 10, "[!] Access Denied: Incorrect PIN code!", 10, 0
-    msg_pin_granted     db 10, "[+] Access Granted. Welcome Staff Member.", 10, 0
-    msg_invalid_choice  db 10, "[!] Invalid choice! Please enter a valid option.", 10, 0
-    msg_press_enter     db 10, "Press [Enter] to continue...", 0
-    msg_goodbye         db 10, "[*] Edwin's Computer Company system shutting down. Have a productive day!", 10, 10, 0
-
-
-    ; Customer Identification Prompts
-    prompt_cust_name    db 10, ">>> Enter Customer Name: ", 0
-    prompt_cust_phone   db ">>> Enter Contact Number (11 digits): ", 0
+    ; Identification & Feedback Prompts
+    prompt_cust_name    db 10, ">>> Enter Your Name (or '0' to Exit): ", 0
     hdr_cust_info       db 10, "--- Active Customer Session ---", 10, 0
     lbl_cust_name       db "Customer Name  : ", 0
-    lbl_cust_phone      db "Contact Number : ", 0
-    msg_err_name        db 10, "[!] Please enter a valid name (letters only).", 10, 0
-    msg_err_phone       db 10, "[!] Please enter a valid 11-digit phone number.", 10, 0
+    msg_err_name        db 10, "[!] Error: Name must contain letters only and cannot be blank.", 10, 0
+    msg_invalid_choice  db 10, "[!] Invalid choice! Please select a valid option.", 10, 0
+    msg_press_enter     db 10, "Press [Enter] to continue...", 0
+    msg_goodbye         db 10, "[*] Thank you for visiting Edwin's Computer Company. Goodbye!", 10, 10, 0
+    msg_reset_ok        db 10, "[*] Customer logged out. Ready for the next customer.", 10, 0
+    msg_cancelling      db 10, "[*] Order cancelled. Reserved items returned to store inventory.", 10, 0
 
-
-    ; --------------------------------------------------------------------------
-    ; Hardware Products Catalog 
-    ; --------------------------------------------------------------------------
+    ; Hardware Products Catalog (10 Items)
     NUM_ITEMS equ 10
-
     item_name_0  db "Desktop Computer (Core i5)   ", 0
     item_name_1  db "Laptop (14 inch, Ryzen 5)    ", 0
     item_name_2  db "Gaming Laptop (RTX 3060)     ", 0
@@ -119,12 +85,9 @@ section .data
     msg_stock_err       db 10, "[!] Error: Requested quantity exceeds available stock!", 10, 0
     msg_item_added      db 10, "[+] Item successfully added to cart!", 10, 0
 
-    ; --------------------------------------------------------------------------
-    ; Service & Repair Slots (4 Slots adapted from service_repair_timelines.txt)
-    ; --------------------------------------------------------------------------
+    ; Service & Repair Slots (4 Slots available, RM 100 flat fee)
     NUM_SLOTS   equ 4
     SERVICE_FEE equ 100
-
     slot_time_0 db "09:00 - 11:00 (Slot 1)", 0
     slot_time_1 db "11:00 - 13:00 (Slot 2)", 0
     slot_time_2 db "14:00 - 16:00 (Slot 3)", 0
@@ -144,89 +107,49 @@ section .data
     msg_slot_taken     db 10, "[!] Error: This slot is already booked! Please choose another.", 10, 0
     msg_slot_booked    db 10, "[+] Repair service slot successfully booked!", 10, 0
 
-    ; --------------------------------------------------------------------------
     ; Cart & Checkout Messages
-    ; --------------------------------------------------------------------------
     hdr_cart_view   db 10, \
         "----------------------------- YOUR CURRENT CART -----------------------------", 10, 0
     cart_empty_msg  db "  (Your cart is currently empty)", 10, 0
     lbl_cart_subtot db "-------------------------------------------------------------", 10, \
                        "Current Grand Subtotal: RM ", 0
-    prompt_mod_item db 10, "Select Item Code to reduce/remove (1-10, or 0 to cancel): ", 0
-    prompt_mod_qty  db "Enter Quantity to remove from cart: ", 0
-    msg_item_not_in db 10, "[!] Error: This item is not in your active cart!", 10, 0
-    msg_mod_success db 10, "[+] Item quantity removed. Subtotal & stock updated!", 10, 0
 
-    prompt_cash     db 10, "Enter Cash Tendered by Customer (RM): ", 0
-    msg_cash_low    db 10, "[!] Error: Cash tendered is LESS than total amount! Re-enter.", 10, 0
-    msg_cancelling  db 10, "[*] Cancelling session. Items returned to inventory stock...", 10, 0
+    prompt_mod_item  db 10, "Select Item number to remove (or 0 to keep cart): ", 0
+    prompt_mod_qty   db "Enter Quantity to remove from cart: ", 0
+    msg_mod_success  db 10, "[+] Item quantity removed. Subtotal & stock updated!", 10, 0
+    msg_slot_removed db 10, "[+] Service slot booking cancelled. Subtotal updated!", 10, 0
+    prompt_cash      db 10, "Enter Cash Tendered by Customer (RM): ", 0
+    msg_cash_low     db 10, "[!] Error: Cash tendered is LESS than total amount! Re-enter.", 10, 0
 
-    ; --------------------------------------------------------------------------
-    ; Receipt & File I/O Variables
-    ; --------------------------------------------------------------------------
-    receipt_filename db "receipt.txt", 0
-    msg_file_saved   db 10, "[+] Official receipt successfully generated and exported to 'receipt.txt'!", 10, 0
-    msg_file_err     db 10, "[!] Warning: Unable to write receipt file to disk.", 10, 0
-
-    rcpt_border db "============================================================", 10, 0
-    rcpt_title  db "                 EDWIN'S COMPUTER COMPANY                   ", 10, \
-                   "               OFFICIAL TRANSACTION RECEIPT                 ", 10, 0
-    rcpt_div    db "------------------------------------------------------------", 10, 0
-    rcpt_srv_hdr db "[Booked Repair Services]", 10, 0
-    rcpt_hw_hdr  db "[Purchased Hardware & Accessories]", 10, 0
+    ; Terminal Receipt Layout
+    rcpt_border  db "============================================================", 10, 0
+    rcpt_title   db "                 EDWIN'S COMPUTER COMPANY                   ", 10, \
+                    "               OFFICIAL TRANSACTION RECEIPT                 ", 10, 0
+    rcpt_div     db "------------------------------------------------------------", 10, 0
+    rcpt_items_hdr db "[Purchased Hardware & Booked Services]", 10, 0
     rcpt_tot_lbl db "Grand Total Amount : RM ", 0
     rcpt_csh_lbl db "Cash Tendered      : RM ", 0
     rcpt_chg_lbl db "Change Due         : RM ", 0
     rcpt_footer  db "   Thank you for choosing Edwin's Computer Company!         ", 10, 0
 
-    ; Staff Back-Office Messages
-    hdr_staff_stock   db 10, \
-        "------------------------- CURRENT INVENTORY STOCK (RAM) -------------------------", 10, \
-        "Code  Product Name                   Unit Price (RM)  Stock Level", 10, \
-        "---------------------------------------------------------------------------------", 10, 0
-    prompt_restock_id  db 10, "Select Item Code to Restock (1-10, or 0 to exit): ", 0
-    prompt_restock_qty db "Enter Quantity to Add: ", 0
-    msg_restock_ok     db 10, "[+] Inventory successfully increased! New stock: ", 0
-
-    prompt_woff_id     db 10, "Select Item Code to Write-Off (1-10, or 0 to exit): ", 0
-    prompt_woff_qty    db "Enter Quantity to Deduct: ", 0
-    msg_woff_ok        db 10, "[+] Defective stock deducted! New stock: ", 0
-    msg_woff_err       db 10, "[!] Error: Cannot write off more than existing stock!", 10, 0
-
-    prompt_slot_reopen db 10, "Select Slot to Re-open / Clear (1-4, or 0 to exit): ", 0
-    msg_slot_already   db 10, "[i] Slot is already Available.", 10, 0
-    msg_slot_cleared   db 10, "[+] Slot reset to [ AVAILABLE ] successfully!", 10, 0
-    str_low_stock      db "  <-- [LOW STOCK ALERT!]", 0
-
     ; Formatting strings
-    colon_sp db ": ", 0
-    space_rm db "  RM ", 0
-    space_x  db "  x ", 0
-    bracket_l db " [", 0
-    bracket_r db "] ", 0
-    code_prefix db " [0", 0
-    code_prefix10 db " [", 0
-    stock_lbl db " | Stock: ", 0
-    dots      db " ... RM ", 0
-    newline   db 10, 0
+    space_rm      db "  RM ", 0
+    space_x       db "  x ", 0
+    bracket_l     db " [", 0
+    bracket_r     db "] ", 0
+    stock_lbl     db " | Stock: ", 0
+    dots          db " ... RM ", 0
+    newline       db 10, 0
 
 section .bss
-    ; --------------------------------------------------------------------------
-    ; Runtime Active Session Data (RAM Storage)
-    ; --------------------------------------------------------------------------
-    cust_name_buf  resb 64        ; Customer Name string
-    cust_phone_buf resb 32        ; Customer Contact Number string
-
-    cart_qty       resd 10        ; Quantity of each of the 10 hardware items in cart
-    cart_slots     resd 4         ; Flag (0 or 1) for booked repair slots in active order
+    cust_name_buf  resb 64        ; Active customer name
+    cart_qty       resd 10        ; Quantity of each hardware item in cart
+    cart_slots     resd 4         ; Flag (0 or 1) for booked slots in cart
     cart_total     resd 1         ; Running total bill in RM
-    cash_tendered  resd 1         ; Cash entered by customer in RM
-    change_due     resd 1         ; Change calculated (Cash - Total) in RM
-
-    ; System Input & Conversion Buffers
+    cash_tendered  resd 1         ; Cash tendered in RM
+    change_due     resd 1         ; Calculated change in RM
     input_buf      resb 64        ; Raw keyboard input buffer
-    num_buf        resb 16        ; Buffer for integer-to-ASCII conversion
-    file_fd        resd 1         ; File descriptor for receipt.txt
+    num_buf        resb 16        ; Integer-to-ASCII conversion buffer
 
 section .text
     global _start
@@ -235,144 +158,76 @@ section .text
 ; Program Entry Point
 ; ==============================================================================
 _start:
-    ; Initialize cart and variables to clean starting state
-    call reset_cart_session
+    call clear_cart_session
 
-main_menu_loop:
-    mov eax, banner_main
+customer_intake_loop:
+    mov eax, banner_welcome
     call print_string
 
-    call read_input
-    mov al, [input_buf]
-
-    cmp al, '1'
-    je handle_customer_portal
-
-    cmp al, '2'
-    je handle_staff_portal
-
-    cmp al, '0'
-    je handle_system_exit
-
-    mov eax, msg_invalid_choice
-    call print_string
-    jmp main_menu_loop
-
-; ==============================================================================
-; PORTAL 1: Customer Counter Flow (Walk-In Customer)
-; ==============================================================================
-handle_customer_portal:
-    ; Reset active cart session for the incoming customer
-    call reset_cart_session
-
-.name_input_loop:
-    ; Prompt for Customer Name
+.ask_customer_name:
     mov eax, prompt_cust_name
     call print_string
+
     mov edi, cust_name_buf
     mov ecx, 63
-    call read_line_string
+    call read_line
 
-    ; Check if string is empty
+    ; Exit system if customer enters '0'
+    cmp byte [cust_name_buf], '0'
+    jne .check_name_not_empty
+    cmp byte [cust_name_buf + 1], 0
+    je system_exit
+
+.check_name_not_empty:
     mov esi, cust_name_buf
     cmp byte [esi], 0
-    je .name_invalid
+    je .name_is_invalid_error
 
-    ; Loop through characters: must be letters or spaces only, with at least 1 letter
-    xor edx, edx                    ; EDX = count of alphabetic letters
-.chk_name_char:
-    movzx eax, byte [esi]
+    ; Validate characters: letters and spaces only
+    xor edx, edx                    ; Count of letters
+.validate_name_characters_loop:
+    mov al, [esi]
     test al, al
-    jz .done_chk_name
-
-    cmp al, ' '                     ; Space allowed
-    je .next_name_char
-
-    ; Check 'A' - 'Z'
+    jz .name_validation_complete
+    cmp al, ' '
+    je .check_next_name_char
     cmp al, 'A'
-    jb .name_chk_lower
+    jb .check_lowercase_letter
     cmp al, 'Z'
-    jbe .name_is_letter
-
-.name_chk_lower:
-    ; Check 'a' - 'z'
+    jbe .valid_letter_found
+.check_lowercase_letter:
     cmp al, 'a'
-    jb .name_invalid
+    jb .name_is_invalid_error
     cmp al, 'z'
-    ja .name_invalid
-
-.name_is_letter:
-    inc edx                         ; Count valid letter
-
-.next_name_char:
+    ja .name_is_invalid_error
+.valid_letter_found:
+    inc edx
+.check_next_name_char:
     inc esi
-    jmp .chk_name_char
+    jmp .validate_name_characters_loop
 
-.done_chk_name:
-    test edx, edx                   ; Must contain at least 1 letter
-    jz .name_invalid
-    jmp .phone_input_loop
-
-.name_invalid:
-    mov eax, msg_err_name
-    call print_string
-    jmp .name_input_loop
-
-.phone_input_loop:
-    ; Prompt for Customer Contact Number
-    mov eax, prompt_cust_phone
-    call print_string
-    mov edi, cust_phone_buf
-    mov ecx, 31
-    call read_line_string
-
-    ; Check digits only and length == 11
-    mov esi, cust_phone_buf
-    xor ecx, ecx                    ; ECX = digit count
-
-.chk_phone_char:
-    movzx eax, byte [esi]
-    test al, al
-    jz .done_chk_phone
-
-    cmp al, '0'
-    jb .phone_invalid
-    cmp al, '9'
-    ja .phone_invalid
-
-    inc ecx
-    inc esi
-    jmp .chk_phone_char
-
-.done_chk_phone:
-    cmp ecx, 11
-    jne .phone_invalid
+.name_validation_complete:
+    test edx, edx                   ; Must contain at least 1 valid letter
+    jz .name_is_invalid_error
     jmp cust_order_menu_loop
 
-.phone_invalid:
-    mov eax, msg_err_phone
+.name_is_invalid_error:
+    mov eax, msg_err_name
     call print_string
-    jmp .phone_input_loop
+    jmp .ask_customer_name
 
-
+; ==============================================================================
+; Customer Main Menu Loop
+; ==============================================================================
 cust_order_menu_loop:
-    ; Print customer header & active running subtotal
-    mov eax, banner_cust
+    mov eax, banner_menu
     call print_string
 
-    ; Display Active Session Summary
     mov eax, hdr_cust_info
     call print_string
     mov eax, lbl_cust_name
     call print_string
     mov eax, cust_name_buf
-    call print_string
-    mov eax, newline
-    call print_string
-
-    mov eax, lbl_cust_phone
-    call print_string
-    mov eax, cust_phone_buf
     call print_string
     mov eax, newline
     call print_string
@@ -384,148 +239,114 @@ cust_order_menu_loop:
     mov eax, newline
     call print_string
 
-    ; Read counter menu choice
     call read_input
     mov al, [input_buf]
 
     cmp al, '1'
     je cust_buy_hardware
-
     cmp al, '2'
     je cust_book_service
-
     cmp al, '3'
     je cust_view_cart
-
     cmp al, '4'
-    je cust_modify_cart
-
-    cmp al, '5'
     je cust_checkout
-
     cmp al, '0'
-    je cust_cancel_order
+    je cust_logout_reset
 
     mov eax, msg_invalid_choice
     call print_string
     jmp cust_order_menu_loop
 
-; ------------------------------------------------------------------------------
-; Feature 1.1: Browse & Add Hardware Items (Iterative Loop over 10 items)
-; ------------------------------------------------------------------------------
+; ==============================================================================
+; Feature 1: Browse & Buy Items (Iterative Catalog Loop)
+; Demonstrates: LOOP construct, ADD (subtotal/cart), SUB (stock)
+; ==============================================================================
 cust_buy_hardware:
     mov eax, hdr_catalog
     call print_string
 
-    ; Iterative Loop to display all 10 items from array
-    xor esi, esi                    ; ESI = item index (0 to 9)
-.display_cat_loop:
-    ; Print Code format [01] to [10]
-    cmp esi, 9
-    jae .fmt_ten
-    mov eax, code_prefix
-    call print_string
-    mov eax, esi
-    inc eax
-    call print_number
-    mov eax, bracket_r
-    call print_string
-    jmp .print_name
-.fmt_ten:
-    mov eax, code_prefix10
-    call print_string
-    mov eax, esi
-    inc eax
-    call print_number
-    mov eax, bracket_r
-    call print_string
+    xor esi, esi                    ; 0-based index
+.display_catalog_loop:
+    call print_code_tag
 
-.print_name:
     mov eax, [item_names + esi*4]
     call print_string
-
     mov eax, space_rm
     call print_string
     mov eax, [item_prices + esi*4]
     call print_number
-
     mov eax, stock_lbl
     call print_string
     mov eax, [item_stocks + esi*4]
     call print_number
-
     mov eax, newline
     call print_string
 
     inc esi
     cmp esi, NUM_ITEMS
-    jl .display_cat_loop            ; LOOP construct traversing catalog
+    jl .display_catalog_loop
 
-    ; Prompt for item selection
     mov eax, prompt_item_select
     call print_string
     call read_number
     test eax, eax
-    jz cust_order_menu_loop         ; 0 to exit back to menu
+    jz cust_order_menu_loop
 
     cmp eax, 1
-    jl .inv_item
+    jl .invalid_hardware_choice
     cmp eax, NUM_ITEMS
-    jg .inv_item
+    jg .invalid_hardware_choice
 
-    ; Valid item selected
     dec eax
-    mov esi, eax                    ; ESI = 0-based item index
+    mov esi, eax                    ; Selected item index (0-9)
 
-    ; Prompt for desired quantity
     mov eax, prompt_item_qty
     call print_string
     call read_number
     test eax, eax
-    jle .inv_item
+    jle .invalid_hardware_choice
 
-    ; Check stock availability: Quantity <= Available Stock
     mov ebx, [item_stocks + esi*4]
     cmp eax, ebx
-    jg .out_of_stock
+    jg .requested_quantity_exceeds_stock
 
     ; --- Fundamental Arithmetic Operations ---
-    ; 1. SUB Operation: Deduct purchased quantity from inventory stock in RAM
+    ; 1. SUB Operation: Deduct purchased quantity from store stock in RAM
     sub [item_stocks + esi*4], eax
 
     ; 2. ADD Operation: Add purchased quantity to active cart
     add [cart_qty + esi*4], eax
 
-    ; 3. ADD Operation: Multiply (Price * Qty) and ADD to running total
+    ; 3. ADD Operation: Multiply (Price * Qty) and ADD to running grand subtotal
     mov ebx, [item_prices + esi*4]
-    imul ebx, eax                   ; EBX = item subtotal
-    add [cart_total], ebx           ; ADD to grand subtotal
+    imul ebx, eax                   ; Line total
+    add [cart_total], ebx           ; ADD to cart_total
 
     mov eax, msg_item_added
     call print_string
-    jmp .wait_and_return
+    jmp .finish_and_return_from_hardware
 
-.out_of_stock:
+.requested_quantity_exceeds_stock:
     mov eax, msg_stock_err
     call print_string
-    jmp .wait_and_return
+    jmp .finish_and_return_from_hardware
 
-.inv_item:
+.invalid_hardware_choice:
     mov eax, msg_invalid_choice
     call print_string
 
-.wait_and_return:
+.finish_and_return_from_hardware:
     call pause_enter
     jmp cust_order_menu_loop
 
-; ------------------------------------------------------------------------------
-; Feature 1.2: Book Service / Repair Time Slot
-; ------------------------------------------------------------------------------
+; ==============================================================================
+; Feature 2: Book Service / Repair Time Slot
+; Demonstrates: Array traversal loop, ADD (diagnostic fee)
+; ==============================================================================
 cust_book_service:
     mov eax, hdr_slots
     call print_string
 
-    ; Iterative Loop displaying 4 slots and real-time status
     xor esi, esi
 .display_slots_loop:
     mov eax, bracket_l
@@ -538,26 +359,24 @@ cust_book_service:
 
     mov eax, [slot_names + esi*4]
     call print_string
-
     mov eax, dots
     call print_string
     mov eax, SERVICE_FEE
     call print_number
-
     mov eax, bracket_l
     call print_string
 
-    ; Check status: 0 = Available, 1 = Booked
     cmp dword [slot_status + esi*4], 0
-    jne .show_booked
+    jne .slot_status_is_booked
     mov eax, str_available
     call print_string
-    jmp .close_bracket
-.show_booked:
+    jmp .finish_slot_line_display
+
+.slot_status_is_booked:
     mov eax, str_booked
     call print_string
 
-.close_bracket:
+.finish_slot_line_display:
     mov eax, bracket_r
     call print_string
     mov eax, newline
@@ -567,7 +386,6 @@ cust_book_service:
     cmp esi, NUM_SLOTS
     jl .display_slots_loop
 
-    ; Prompt for slot selection
     mov eax, prompt_slot_select
     call print_string
     call read_number
@@ -575,123 +393,60 @@ cust_book_service:
     jz cust_order_menu_loop
 
     cmp eax, 1
-    jl .inv_slot
+    jl .invalid_slot_choice
     cmp eax, NUM_SLOTS
-    jg .inv_slot
+    jg .invalid_slot_choice
 
     dec eax
-    mov esi, eax                    ; ESI = slot index (0 to 3)
+    mov esi, eax                    ; Slot index (0-3)
 
-    ; Check if slot is already booked
     cmp dword [slot_status + esi*4], 1
-    je .slot_busy
+    je .slot_already_booked_error
 
-    ; Book the slot:
-    mov dword [slot_status + esi*4], 1  ; Mark booked in store schedule
-    mov dword [cart_slots + esi*4], 1   ; Mark booked in customer's order
+    ; Book slot and add fee
+    mov dword [slot_status + esi*4], 1
+    mov dword [cart_slots + esi*4], 1
 
-    ; ADD Operation: Add fixed diagnostic fee to subtotal
+    ; ADD Operation: Add fixed diagnostic fee (RM 100) to subtotal
     add dword [cart_total], SERVICE_FEE
 
     mov eax, msg_slot_booked
     call print_string
-    jmp .wait_and_return_slot
+    jmp .finish_and_return_from_service
 
-.slot_busy:
+.slot_already_booked_error:
     mov eax, msg_slot_taken
     call print_string
-    jmp .wait_and_return_slot
+    jmp .finish_and_return_from_service
 
-.inv_slot:
+.invalid_slot_choice:
     mov eax, msg_invalid_choice
     call print_string
 
-.wait_and_return_slot:
+.finish_and_return_from_service:
     call pause_enter
     jmp cust_order_menu_loop
 
-; ------------------------------------------------------------------------------
-; Feature 1.3: View Current Cart & Subtotal
-; ------------------------------------------------------------------------------
+; ==============================================================================
+; Feature 3: View Current Cart (View & Remove Items)
+; Demonstrates: Sequential cart display, SUB (cart/subtotal/slot), ADD (stock restore)
+; ==============================================================================
 cust_view_cart:
     mov eax, hdr_cart_view
     call print_string
 
     cmp dword [cart_total], 0
-    ja .has_items
+    ja .cart_has_items_to_display
+
+    ; Cart is empty
     mov eax, cart_empty_msg
     call print_string
-    jmp .done_cart_view
+    call pause_enter
+    jmp cust_order_menu_loop
 
-.has_items:
-    ; Loop 1: Display purchased hardware items
-    xor esi, esi
-.view_hw_loop:
-    mov ecx, [cart_qty + esi*4]
-    test ecx, ecx
-    jz .skip_hw_item
+.cart_has_items_to_display:
+    call display_cart_items
 
-    mov eax, bracket_l
-    call print_string
-    mov eax, esi
-    inc eax
-    call print_number
-    mov eax, bracket_r
-    call print_string
-
-    mov eax, [item_names + esi*4]
-    call print_string
-
-    mov eax, space_x
-    call print_string
-    mov eax, [cart_qty + esi*4]
-    call print_number
-
-    mov eax, dots
-    call print_string
-    mov eax, [item_prices + esi*4]
-    imul eax, [cart_qty + esi*4]
-    call print_number
-
-    mov eax, newline
-    call print_string
-
-.skip_hw_item:
-    inc esi
-    cmp esi, NUM_ITEMS
-    jl .view_hw_loop
-
-    ; Loop 2: Display booked repair slots
-    xor esi, esi
-.view_slot_loop:
-    cmp dword [cart_slots + esi*4], 1
-    jne .skip_slot_item
-
-    mov eax, bracket_l
-    call print_string
-    mov eax, esi
-    inc eax
-    call print_number
-    mov eax, bracket_r
-    call print_string
-
-    mov eax, [slot_names + esi*4]
-    call print_string
-
-    mov eax, dots
-    call print_string
-    mov eax, SERVICE_FEE
-    call print_number
-
-    mov eax, newline
-    call print_string
-
-.skip_slot_item:
-    inc esi
-    cmp esi, NUM_SLOTS
-    jl .view_slot_loop
-
-.done_cart_view:
     mov eax, lbl_cart_subtot
     call print_string
     mov eax, [cart_total]
@@ -699,119 +454,102 @@ cust_view_cart:
     mov eax, newline
     call print_string
 
-    call pause_enter
-    jmp cust_order_menu_loop
-
-; ------------------------------------------------------------------------------
-; Feature 1.4: Modify / Remove Item from Cart (ADD / SUB)
-; ------------------------------------------------------------------------------
-cust_modify_cart:
-    cmp dword [cart_total], 0
-    ja .proceed_mod
-    mov eax, hdr_cart_view
-    call print_string
-    mov eax, cart_empty_msg
-    call print_string
-    call pause_enter
-    jmp cust_order_menu_loop
-
-.proceed_mod:
-    ; Display current cart items first
-    mov eax, hdr_cart_view
-    call print_string
-    xor esi, esi
-.mod_display_loop:
-    mov ecx, [cart_qty + esi*4]
-    test ecx, ecx
-    jz .next_mod_disp
-
-    mov eax, bracket_l
-    call print_string
-    mov eax, esi
-    inc eax
-    call print_number
-    mov eax, bracket_r
-    call print_string
-    mov eax, [item_names + esi*4]
-    call print_string
-    mov eax, space_x
-    call print_string
-    mov eax, [cart_qty + esi*4]
-    call print_number
-    mov eax, newline
-    call print_string
-
-.next_mod_disp:
-    inc esi
-    cmp esi, NUM_ITEMS
-    jl .mod_display_loop
-
-    ; Prompt which item code to modify
+    ; Prompt customer to remove an item or return with 0
     mov eax, prompt_mod_item
     call print_string
     call read_number
     test eax, eax
-    jz cust_order_menu_loop
+    jz cust_order_menu_loop             ; 0 to return to menu with cart intact
 
     cmp eax, 1
-    jl .mod_inv
-    cmp eax, NUM_ITEMS
-    jg .mod_inv
+    jl .invalid_cart_item_choice
 
-    dec eax
-    mov esi, eax                    ; ESI = item index
+    mov edx, eax                        ; EDX = Countdown target to find item
 
-    ; Verify item is in cart
-    mov ebx, [cart_qty + esi*4]
-    test ebx, ebx
-    jz .mod_not_in_cart
+    ; --- 1. Search hardware items in cart ---
+    xor esi, esi
+.find_hardware_cart_loop:
+    mov ecx, [cart_qty + esi*4]
+    test ecx, ecx
+    jz .skip_find_hardware
+    dec edx
+    jz .found_hardware_cart_item        ; Match found! ESI = hardware item index (0-9)
+.skip_find_hardware:
+    inc esi
+    cmp esi, NUM_ITEMS
+    jl .find_hardware_cart_loop
 
-    ; Prompt for quantity to deduct
+    ; --- 2. Search booked service slots in cart ---
+    xor esi, esi
+.find_service_slot_loop:
+    cmp dword [cart_slots + esi*4], 1
+    jne .skip_find_slot
+    dec edx
+    jz .found_service_slot_item         ; Match found! ESI = service slot index (0-3)
+.skip_find_slot:
+    inc esi
+    cmp esi, NUM_SLOTS
+    jl .find_service_slot_loop
+
+    ; Item number was higher than total items in cart
+    jmp .invalid_cart_item_choice
+
+.found_hardware_cart_item:
+    ; Hardware item found at index ESI
     mov eax, prompt_mod_qty
     call print_string
     call read_number
     test eax, eax
-    jle .mod_inv
+    jle .invalid_cart_item_choice
 
-    ; Cannot remove more than what is currently in cart
     cmp eax, [cart_qty + esi*4]
-    jg .mod_inv
+    jg .invalid_cart_item_choice
 
-    ; --- Fundamental Arithmetic Operations on Cart Modification ---
-    ; 1. SUB Operation: Deduct removed quantity from cart
+    ; 1. SUB Operation: Deduct quantity from customer's cart
     sub [cart_qty + esi*4], eax
 
     ; 2. ADD Operation: Restore stock back into shop inventory RAM
     add [item_stocks + esi*4], eax
 
-    ; 3. SUB Operation: Calculate cost removed (Price * Qty) and deduct from subtotal
+    ; 3. SUB Operation: Deduct removed amount (Price * Qty) from grand subtotal
     mov edx, [item_prices + esi*4]
-    imul edx, eax                   ; EDX = amount to deduct
-    sub [cart_total], edx           ; SUB from grand total
+    imul edx, eax
+    sub [cart_total], edx
 
     mov eax, msg_mod_success
     call print_string
-    jmp .wait_and_ret_mod
+    jmp .finish_cart_view
 
-.mod_not_in_cart:
-    mov eax, msg_item_not_in
+.found_service_slot_item:
+    ; Booked service slot found at index ESI
+    ; 1. Remove slot from customer's cart
+    mov dword [cart_slots + esi*4], 0
+
+    ; 2. Release slot back to AVAILABLE on store schedule
+    mov dword [slot_status + esi*4], 0
+
+    ; 3. SUB Operation: Deduct diagnostic fee (RM 100) from grand subtotal
+    sub dword [cart_total], SERVICE_FEE
+
+    mov eax, msg_slot_removed
     call print_string
-    jmp .wait_and_ret_mod
+    jmp .finish_cart_view
 
-.mod_inv:
+.invalid_cart_item_choice:
     mov eax, msg_invalid_choice
     call print_string
 
-.wait_and_ret_mod:
+.finish_cart_view:
     call pause_enter
     jmp cust_order_menu_loop
 
-; ------------------------------------------------------------------------------
-; Feature 1.5: Checkout, Cash Payment & Receipt File Export
-; ------------------------------------------------------------------------------
+; ==============================================================================
+; Feature 4: Checkout & Cash Payment (On-Screen Terminal Receipt)
+; Demonstrates: Payment validation, SUB (change = cash - total), receipt print
+; ==============================================================================
 cust_checkout:
     cmp dword [cart_total], 0
-    ja .proceed_checkout
+    ja .proceed_with_checkout
     mov eax, hdr_cart_view
     call print_string
     mov eax, cart_empty_msg
@@ -819,8 +557,7 @@ cust_checkout:
     call pause_enter
     jmp cust_order_menu_loop
 
-.proceed_checkout:
-    ; Display Customer Bill Header
+.proceed_with_checkout:
     mov eax, rcpt_border
     call print_string
     mov eax, rcpt_title
@@ -833,12 +570,6 @@ cust_checkout:
     call print_string
     mov eax, newline
     call print_string
-    mov eax, lbl_cust_phone
-    call print_string
-    mov eax, cust_phone_buf
-    call print_string
-    mov eax, newline
-    call print_string
     mov eax, rcpt_tot_lbl
     call print_string
     mov eax, [cart_total]
@@ -846,383 +577,164 @@ cust_checkout:
     mov eax, newline
     call print_string
 
-.cash_input_loop:
+.cash_payment_input_loop:
     mov eax, prompt_cash
     call print_string
     call read_number
     mov [cash_tendered], eax
 
-    ; Payment Validation: Cash Tendered >= Total Bill
     mov ebx, [cart_total]
     cmp eax, ebx
-    jge .cash_ok
+    jge .cash_payment_accepted
 
-    ; Insufficient funds -> loop retry
     mov eax, msg_cash_low
     call print_string
-    jmp .cash_input_loop
+    jmp .cash_payment_input_loop
 
-.cash_ok:
+.cash_payment_accepted:
     ; SUB Operation: Calculate Change Due = Cash Tendered - Total Bill
     sub eax, ebx
     mov [change_due], eax
 
-    ; Print Complete Receipt to Screen
+    ; Print Complete Receipt directly to Terminal
     call print_onscreen_receipt
 
-    ; Export Official Receipt to 'receipt.txt' via Linux Syscalls
-    call export_receipt_to_file
-
-    ; Reset active cart session (inventory stock remains updated in RAM)
-    call reset_cart_session
+    ; Clear active cart session for next customer (Option B: stock remains deducted)
+    call clear_cart_session
 
     call pause_enter
-    jmp main_menu_loop
+    jmp customer_intake_loop
 
-; ------------------------------------------------------------------------------
-; Feature 1.0: Cancel Order (Restores all reserved stock & slots)
-; ------------------------------------------------------------------------------
-cust_cancel_order:
-    mov eax, msg_cancelling
-    call print_string
+; ==============================================================================
+; Feature 0: Customer Logout & Order Cancellation
+; Demonstrates: ADD (restore reserved cart items to stock if unpurchased)
+; ==============================================================================
+cust_logout_reset:
+    cmp dword [cart_total], 0
+    je .no_cart_items_to_restore
 
-    ; Restore any hardware stock reserved in cart
+    ; Restore any unpurchased hardware stock held in cart
     xor esi, esi
-.restore_stock_loop:
+.restore_cart_stock_loop:
     mov eax, [cart_qty + esi*4]
     test eax, eax
-    jz .skip_restore
-    add [item_stocks + esi*4], eax  ; ADD stock back
-.skip_restore:
+    jz .skip_empty_cart_item
+    add [item_stocks + esi*4], eax          ; ADD Operation: return to stock
+.skip_empty_cart_item:
     inc esi
     cmp esi, NUM_ITEMS
-    jl .restore_stock_loop
+    jl .restore_cart_stock_loop
 
-    ; Restore any booked repair slots
+    ; Release any booked repair slots
     xor esi, esi
-.restore_slot_loop:
+.release_booked_slots_loop:
     cmp dword [cart_slots + esi*4], 1
-    jne .skip_slot_restore
-    mov dword [slot_status + esi*4], 0 ; Reset slot to Available
-.skip_slot_restore:
+    jne .skip_unbooked_slot
+    mov dword [slot_status + esi*4], 0      ; Mark slot Available
+.skip_unbooked_slot:
     inc esi
     cmp esi, NUM_SLOTS
-    jl .restore_slot_loop
+    jl .release_booked_slots_loop
 
-    call reset_cart_session
+    mov eax, msg_cancelling
+    call print_string
+    jmp .complete_customer_logout
+
+.no_cart_items_to_restore:
+    mov eax, msg_reset_ok
+    call print_string
+
+.complete_customer_logout:
+    call clear_cart_session
     call pause_enter
-    jmp main_menu_loop
+    jmp customer_intake_loop
 
 ; ==============================================================================
-; PORTAL 2: Staff Back-Office Inventory Portal (Protected by PIN)
+; System Shutdown / Exit
 ; ==============================================================================
-handle_staff_portal:
-    ; Prompt for Staff Security PIN (PIN: "1234")
-    mov eax, prompt_pin
+system_exit:
+    mov eax, msg_goodbye
     call print_string
-    call read_input
+    mov eax, 1                      ; sys_exit
+    xor ebx, ebx
+    int 0x80
 
-    ; Validate 4-digit PIN
-    cmp byte [input_buf], '1'
-    jne .staff_auth_fail
-    cmp byte [input_buf + 1], '2'
-    jne .staff_auth_fail
-    cmp byte [input_buf + 2], '3'
-    jne .staff_auth_fail
-    cmp byte [input_buf + 3], '4'
-    jne .staff_auth_fail
+; ==============================================================================
+; Helper Subroutines: Display Cart Items & Receipt
+; ==============================================================================
 
-    mov eax, msg_pin_granted
-    call print_string
-    jmp staff_portal_menu_loop
+; --- Print active hardware items & booked repair slots (Sequential Line Numbering 1, 2, 3...) ---
+display_cart_items:
+    pushad
+    mov edi, 1                          ; EDI = Sequential Cart Line Number (1, 2, 3...)
 
-.staff_auth_fail:
-    mov eax, msg_pin_denied
-    call print_string
-    call pause_enter
-    jmp main_menu_loop
-
-staff_portal_menu_loop:
-    mov eax, banner_staff
-    call print_string
-
-    call read_input
-    mov al, [input_buf]
-
-    cmp al, '1'
-    je staff_view_stock
-
-    cmp al, '2'
-    je staff_restock_items
-
-    cmp al, '3'
-    je staff_writeoff_items
-
-    cmp al, '4'
-    je staff_manage_slots
-
-    cmp al, '0'
-    je main_menu_loop
-
-    mov eax, msg_invalid_choice
-    call print_string
-    jmp staff_portal_menu_loop
-
-; ------------------------------------------------------------------------------
-; Feature 2.1: View Real-Time Inventory Stock Levels (Table Loop)
-; ------------------------------------------------------------------------------
-staff_view_stock:
-    mov eax, hdr_staff_stock
-    call print_string
-
+    ; 1. Display Hardware Items in Cart
     xor esi, esi
-.staff_stock_loop:
-    cmp esi, 9
-    jae .st_code_ten
-    mov eax, code_prefix
-    call print_string
-    mov eax, esi
-    inc eax
-    call print_number
-    mov eax, bracket_r
-    call print_string
-    jmp .st_pname
-.st_code_ten:
-    mov eax, code_prefix10
-    call print_string
-    mov eax, esi
-    inc eax
-    call print_number
-    mov eax, bracket_r
-    call print_string
+.display_hardware_cart_loop:
+    mov ecx, [cart_qty + esi*4]
+    test ecx, ecx
+    jz .skip_empty_hardware_cart_slot
 
-.st_pname:
-    mov eax, [item_names + esi*4]
-    call print_string
-
-    mov eax, space_rm
-    call print_string
-    mov eax, [item_prices + esi*4]
-    call print_number
-
-    mov eax, stock_lbl
-    call print_string
-    mov eax, [item_stocks + esi*4]
-    call print_number
-
-    ; Check if stock is low (< 3)
-    cmp dword [item_stocks + esi*4], 3
-    jge .no_low_alert
-    mov eax, str_low_stock
-    call print_string
-
-.no_low_alert:
-    mov eax, newline
-    call print_string
-
-    inc esi
-    cmp esi, NUM_ITEMS
-    jl .staff_stock_loop
-
-    call pause_enter
-    jmp staff_portal_menu_loop
-
-; ------------------------------------------------------------------------------
-; Feature 2.2: Restock Inventory (Shipment Delivery - ADD)
-; ------------------------------------------------------------------------------
-staff_restock_items:
-    mov eax, prompt_restock_id
-    call print_string
-    call read_number
-    test eax, eax
-    jz staff_portal_menu_loop
-
-    cmp eax, 1
-    jl .restock_inv
-    cmp eax, NUM_ITEMS
-    jg .restock_inv
-
-    dec eax
-    mov esi, eax                    ; ESI = item index
-
-    mov eax, prompt_restock_qty
-    call print_string
-    call read_number
-    test eax, eax
-    jle .restock_inv
-
-    ; ADD Operation: Increase store inventory stock in RAM
-    add [item_stocks + esi*4], eax
-
-    mov eax, msg_restock_ok
-    call print_string
-    mov eax, [item_stocks + esi*4]
-    call print_number
-    mov eax, newline
-    call print_string
-    jmp .wait_ret_restock
-
-.restock_inv:
-    mov eax, msg_invalid_choice
-    call print_string
-
-.wait_ret_restock:
-    call pause_enter
-    jmp staff_portal_menu_loop
-
-; ------------------------------------------------------------------------------
-; Feature 2.3: Write-Off Defective/Damaged Stock (SUB)
-; ------------------------------------------------------------------------------
-staff_writeoff_items:
-    mov eax, prompt_woff_id
-    call print_string
-    call read_number
-    test eax, eax
-    jz staff_portal_menu_loop
-
-    cmp eax, 1
-    jl .woff_inv
-    cmp eax, NUM_ITEMS
-    jg .woff_inv
-
-    dec eax
-    mov esi, eax
-
-    mov eax, prompt_woff_qty
-    call print_string
-    call read_number
-    test eax, eax
-    jle .woff_inv
-
-    ; Verify staff does not write-off more than existing stock
-    cmp eax, [item_stocks + esi*4]
-    jg .woff_excess
-
-    ; SUB Operation: Deduct damaged stock from store inventory RAM
-    sub [item_stocks + esi*4], eax
-
-    mov eax, msg_woff_ok
-    call print_string
-    mov eax, [item_stocks + esi*4]
-    call print_number
-    mov eax, newline
-    call print_string
-    jmp .wait_ret_woff
-
-.woff_excess:
-    mov eax, msg_woff_err
-    call print_string
-    jmp .wait_ret_woff
-
-.woff_inv:
-    mov eax, msg_invalid_choice
-    call print_string
-
-.wait_ret_woff:
-    call pause_enter
-    jmp staff_portal_menu_loop
-
-; ------------------------------------------------------------------------------
-; Feature 2.4: Service & Repair Slot Management (Re-open / Clear Slots)
-; ------------------------------------------------------------------------------
-staff_manage_slots:
-    mov eax, hdr_slots
-    call print_string
-
-    xor esi, esi
-.staff_slot_loop:
+    ; Print sequential tag " [1] ", " [2] ", etc.
     mov eax, bracket_l
     call print_string
-    mov eax, esi
-    inc eax
+    mov eax, edi
     call print_number
     mov eax, bracket_r
     call print_string
+    inc edi
+
+    mov eax, [item_names + esi*4]
+    call print_string
+    mov eax, space_x
+    call print_string
+    mov eax, [cart_qty + esi*4]
+    call print_number
+    mov eax, dots
+    call print_string
+    mov eax, [item_prices + esi*4]
+    imul eax, [cart_qty + esi*4]
+    call print_number
+    mov eax, newline
+    call print_string
+
+.skip_empty_hardware_cart_slot:
+    inc esi
+    cmp esi, NUM_ITEMS
+    jl .display_hardware_cart_loop
+
+    ; 2. Display Booked Repair Slots in Cart
+    xor esi, esi
+.display_booked_slots_loop:
+    cmp dword [cart_slots + esi*4], 1
+    jne .skip_unbooked_slot_display
+
+    ; Print sequential tag " [X] "
+    mov eax, bracket_l
+    call print_string
+    mov eax, edi
+    call print_number
+    mov eax, bracket_r
+    call print_string
+    inc edi
 
     mov eax, [slot_names + esi*4]
     call print_string
-
     mov eax, dots
     call print_string
     mov eax, SERVICE_FEE
     call print_number
-
-    mov eax, bracket_l
-    call print_string
-
-    cmp dword [slot_status + esi*4], 0
-    jne .st_booked
-    mov eax, str_available
-    call print_string
-    jmp .st_close
-.st_booked:
-    mov eax, str_booked
-    call print_string
-
-.st_close:
-    mov eax, bracket_r
-    call print_string
     mov eax, newline
     call print_string
 
+.skip_unbooked_slot_display:
     inc esi
     cmp esi, NUM_SLOTS
-    jl .staff_slot_loop
+    jl .display_booked_slots_loop
+    popad
+    ret
 
-    ; Prompt to clear / re-open a slot
-    mov eax, prompt_slot_reopen
-    call print_string
-    call read_number
-    test eax, eax
-    jz staff_portal_menu_loop
-
-    cmp eax, 1
-    jl .st_slot_inv
-    cmp eax, NUM_SLOTS
-    jg .st_slot_inv
-
-    dec eax
-    mov esi, eax
-
-    cmp dword [slot_status + esi*4], 0
-    je .st_already_open
-
-    ; Reset slot to Available (0)
-    mov dword [slot_status + esi*4], 0
-    mov eax, msg_slot_cleared
-    call print_string
-    jmp .st_slot_done
-
-.st_already_open:
-    mov eax, msg_slot_already
-    call print_string
-    jmp .st_slot_done
-
-.st_slot_inv:
-    mov eax, msg_invalid_choice
-    call print_string
-
-.st_slot_done:
-    call pause_enter
-    jmp staff_portal_menu_loop
-
-; ==============================================================================
-; System Exit
-; ==============================================================================
-handle_system_exit:
-    mov eax, msg_goodbye
-    call print_string
-
-    ; sys_exit syscall
-    mov eax, 1                      ; sys_exit
-    xor ebx, ebx                    ; status 0
-    int 0x80
-
-; ==============================================================================
-; Helper Subroutines & Screen Receipt
-; ==============================================================================
-
-; --- Print Complete Formatted Receipt to Console ---
+; --- Print Formatted Receipt to Console ---
 print_onscreen_receipt:
     pushad
     mov eax, rcpt_border
@@ -1238,67 +750,13 @@ print_onscreen_receipt:
     call print_string
     mov eax, newline
     call print_string
-
-    mov eax, lbl_cust_phone
-    call print_string
-    mov eax, cust_phone_buf
-    call print_string
-    mov eax, newline
-    call print_string
     mov eax, rcpt_div
     call print_string
 
-    ; Print Purchased Hardware items
-    mov eax, rcpt_hw_hdr
+    mov eax, rcpt_items_hdr
     call print_string
-    xor esi, esi
-.rcpt_hw_loop:
-    mov ecx, [cart_qty + esi*4]
-    test ecx, ecx
-    jz .skip_rcpt_hw
+    call display_cart_items
 
-    mov eax, [item_names + esi*4]
-    call print_string
-    mov eax, space_x
-    call print_string
-    mov eax, [cart_qty + esi*4]
-    call print_number
-    mov eax, dots
-    call print_string
-    mov eax, [item_prices + esi*4]
-    imul eax, [cart_qty + esi*4]
-    call print_number
-    mov eax, newline
-    call print_string
-
-.skip_rcpt_hw:
-    inc esi
-    cmp esi, NUM_ITEMS
-    jl .rcpt_hw_loop
-
-    ; Print Booked Service Slots
-    mov eax, rcpt_srv_hdr
-    call print_string
-    xor esi, esi
-.rcpt_srv_loop:
-    cmp dword [cart_slots + esi*4], 1
-    jne .skip_rcpt_srv
-
-    mov eax, [slot_names + esi*4]
-    call print_string
-    mov eax, dots
-    call print_string
-    mov eax, SERVICE_FEE
-    call print_number
-    mov eax, newline
-    call print_string
-
-.skip_rcpt_srv:
-    inc esi
-    cmp esi, NUM_SLOTS
-    jl .rcpt_srv_loop
-
-    ; Print Financial Breakdown
     mov eax, rcpt_div
     call print_string
     mov eax, rcpt_tot_lbl
@@ -1331,242 +789,64 @@ print_onscreen_receipt:
     popad
     ret
 
-; ==============================================================================
-; Linux Kernel File I/O Routine: Export 'receipt.txt'
-; Uses sys_creat (8), sys_write (4), sys_close (6)
-; ==============================================================================
-export_receipt_to_file:
-    pushad
-
-    ; sys_creat syscall (eax=8, ebx=filename, ecx=permissions 0644o)
-    mov eax, 8
-    mov ebx, receipt_filename
-    mov ecx, 420                    ; 420 decimal = 0644 octal (rw-r--r--)
-    int 0x80
-
-    test eax, eax
-    js .err_file_creat              ; If negative, creation failed
-    mov [file_fd], eax              ; Save file descriptor
-
-    ; --- Write Header ---
-    mov eax, rcpt_border
-    call write_str_to_file
-    mov eax, rcpt_title
-    call write_str_to_file
-    mov eax, rcpt_div
-    call write_str_to_file
-
-    ; --- Write Customer Info ---
-    mov eax, lbl_cust_name
-    call write_str_to_file
-    mov eax, cust_name_buf
-    call write_str_to_file
-    mov eax, newline
-    call write_str_to_file
-
-    mov eax, lbl_cust_phone
-    call write_str_to_file
-    mov eax, cust_phone_buf
-    call write_str_to_file
-    mov eax, newline
-    call write_str_to_file
-    mov eax, rcpt_div
-    call write_str_to_file
-
-    ; --- Write Hardware Line Items ---
-    mov eax, rcpt_hw_hdr
-    call write_str_to_file
-    xor esi, esi
-.f_hw_loop:
-    mov ecx, [cart_qty + esi*4]
-    test ecx, ecx
-    jz .f_skip_hw
-
-    mov eax, [item_names + esi*4]
-    call write_str_to_file
-    mov eax, space_x
-    call write_str_to_file
-    mov eax, [cart_qty + esi*4]
-    call write_num_to_file
-    mov eax, dots
-    call write_str_to_file
-    mov eax, [item_prices + esi*4]
-    imul eax, [cart_qty + esi*4]
-    call write_num_to_file
-    mov eax, newline
-    call write_str_to_file
-
-.f_skip_hw:
-    inc esi
-    cmp esi, NUM_ITEMS
-    jl .f_hw_loop
-
-    ; --- Write Booked Services ---
-    mov eax, rcpt_srv_hdr
-    call write_str_to_file
-    xor esi, esi
-.f_srv_loop:
-    cmp dword [cart_slots + esi*4], 1
-    jne .f_skip_srv
-
-    mov eax, [slot_names + esi*4]
-    call write_str_to_file
-    mov eax, dots
-    call write_str_to_file
-    mov eax, SERVICE_FEE
-    call write_num_to_file
-    mov eax, newline
-    call write_str_to_file
-
-.f_skip_srv:
-    inc esi
-    cmp esi, NUM_SLOTS
-    jl .f_srv_loop
-
-    ; --- Write Totals and Change ---
-    mov eax, rcpt_div
-    call write_str_to_file
-    mov eax, rcpt_tot_lbl
-    call write_str_to_file
-    mov eax, [cart_total]
-    call write_num_to_file
-    mov eax, newline
-    call write_str_to_file
-
-    mov eax, rcpt_csh_lbl
-    call write_str_to_file
-    mov eax, [cash_tendered]
-    call write_num_to_file
-    mov eax, newline
-    call write_str_to_file
-
-    mov eax, rcpt_chg_lbl
-    call write_str_to_file
-    mov eax, [change_due]
-    call write_num_to_file
-    mov eax, newline
-    call write_str_to_file
-
-    mov eax, rcpt_border
-    call write_str_to_file
-    mov eax, rcpt_footer
-    call write_str_to_file
-    mov eax, rcpt_border
-    call write_str_to_file
-
-    ; sys_close syscall (eax=6, ebx=fd)
-    mov eax, 6
-    mov ebx, [file_fd]
-    int 0x80
-
-    mov eax, msg_file_saved
+; --- Print Code Tag [1] to [10] for index in ESI ---
+print_code_tag:
+    push eax
+    mov eax, bracket_l              ; " ["
     call print_string
-    popad
-    ret
-
-.err_file_creat:
-    mov eax, msg_file_err
+    mov eax, esi
+    inc eax
+    call print_number
+    mov eax, bracket_r              ; "] "
     call print_string
-    popad
+    pop eax
     ret
 
-; --- Write Null-Terminated String in EAX to file_fd ---
-write_str_to_file:
-    pushad
-    mov ecx, eax                    ; string pointer
-    xor edx, edx                    ; length counter
-.count_flen:
-    cmp byte [ecx + edx], 0
-    je .do_fwrite
-    inc edx
-    jmp .count_flen
-.do_fwrite:
-    test edx, edx
-    jz .done_fstr
-    mov eax, 4                      ; sys_write
-    mov ebx, [file_fd]              ; target file descriptor
-    int 0x80
-.done_fstr:
-    popad
-    ret
-
-; --- Write 32-bit Integer in EAX to file_fd ---
-write_num_to_file:
-    pushad
-    mov ecx, num_buf + 15
-    mov byte [ecx], 0
-    mov ebx, 10
-
-    test eax, eax
-    jnz .f_conv_digits
-
-    dec ecx
-    mov byte [ecx], '0'
-    jmp .do_fnum_write
-
-.f_conv_digits:
-    dec ecx
-    xor edx, edx
-    div ebx
-    add dl, '0'
-    mov [ecx], dl
-    test eax, eax
-    jnz .f_conv_digits
-
-.do_fnum_write:
-    mov eax, num_buf + 15
-    sub eax, ecx
-    mov edx, eax                    ; length
-    mov eax, 4                      ; sys_write
-    mov ebx, [file_fd]              ; file descriptor
-    int 0x80
-    popad
-    ret
-
-; ==============================================================================
-; Utility Subroutines
-; ==============================================================================
-
-; --- Reset Active Customer Cart Session ---
-reset_cart_session:
+; --- Clear Only Active Cart Session (Inventory stock and slots remain unchanged) ---
+clear_cart_session:
     pushad
     xor esi, esi
-.clr_cart_loop:
+.clear_cart_items_loop:
     mov dword [cart_qty + esi*4], 0
     inc esi
     cmp esi, NUM_ITEMS
-    jl .clr_cart_loop
+    jl .clear_cart_items_loop
 
     xor esi, esi
-.clr_slots_loop:
+.clear_cart_slots_loop:
     mov dword [cart_slots + esi*4], 0
     inc esi
     cmp esi, NUM_SLOTS
-    jl .clr_slots_loop
+    jl .clear_cart_slots_loop
 
     mov dword [cart_total], 0
     mov dword [cash_tendered], 0
     mov dword [change_due], 0
+    mov byte [cust_name_buf], 0
     popad
     ret
+
+; ==============================================================================
+; Utility Subroutines (I/O & String Conversions)
+; ==============================================================================
 
 ; --- Print Null-Terminated String in EAX to stdout ---
 print_string:
     pushad
     mov ecx, eax
     xor edx, edx
-.count_len:
+.measure_string_length:
     cmp byte [ecx + edx], 0
-    je .do_write
+    je .perform_write_syscall
     inc edx
-    jmp .count_len
-.do_write:
+    jmp .measure_string_length
+.perform_write_syscall:
     test edx, edx
-    jz .done_str
+    jz .finish_string_print
     mov eax, 4                      ; sys_write
     mov ebx, 1                      ; stdout
     int 0x80
-.done_str:
+.finish_string_print:
     popad
     ret
 
@@ -1578,22 +858,22 @@ print_number:
     mov ebx, 10
 
     test eax, eax
-    jnz .convert_digits
+    jnz .convert_integer_to_digits
 
     dec ecx
     mov byte [ecx], '0'
-    jmp .write_number
+    jmp .write_digits_to_stdout
 
-.convert_digits:
+.convert_integer_to_digits:
     dec ecx
     xor edx, edx
     div ebx
     add dl, '0'
     mov [ecx], dl
     test eax, eax
-    jnz .convert_digits
+    jnz .convert_integer_to_digits
 
-.write_number:
+.write_digits_to_stdout:
     mov eax, num_buf + 15
     sub eax, ecx
     mov edx, eax
@@ -1606,68 +886,55 @@ print_number:
 ; --- Read Line (sys_read 1 byte at a time until newline) ---
 ; EDI = destination buffer, ECX = max capacity
 read_line:
-    push eax
     push ebx
     push ecx
     push edx
     push esi
     mov esi, edi
-    dec ecx                         ; Reserve 1 byte for null terminator
-    xor edx, edx                    ; Character counter
+    dec ecx
+    xor edx, edx
 
-.rl_loop:
+.read_characters_loop:
     cmp edx, ecx
-    jge .rl_drain
+    jge .null_terminate_and_return
 
     push ecx
     push edx
     mov eax, 3                      ; sys_read
     mov ebx, 0                      ; stdin
-    lea ecx, [esi + edx]            ; store directly at current position
-    mov edx, 1                      ; read 1 byte
+    lea ecx, [esi + edx]
+    mov edx, 1
     int 0x80
     pop edx
     pop ecx
 
     test eax, eax
-    jle .rl_eof                     ; EOF or error
+    jle .handle_stdin_eof
 
     mov al, [esi + edx]
-    cmp al, 10                      ; \n newline
-    je .rl_done
-    cmp al, 13                      ; \r carriage return
-    je .rl_done
+    cmp al, 13                      ; carriage return (CR)
+    je .read_characters_loop        ; Skip CR without advancing EDX
+    cmp al, 10                      ; newline (LF)
+    je .null_terminate_and_return
     inc edx
-    jmp .rl_loop
+    jmp .read_characters_loop
 
-.rl_drain:
-    push edx
-    sub esp, 4
-    mov eax, 3
-    mov ebx, 0
-    mov ecx, esp
-    mov edx, 1
+.handle_stdin_eof:
+    test edx, edx
+    jnz .null_terminate_and_return
+    mov eax, 1                      ; sys_exit on pipe EOF
+    xor ebx, ebx
     int 0x80
-    mov al, [esp]
-    add esp, 4
-    pop edx
-    test eax, eax
-    jle .rl_done
-    cmp al, 10
-    je .rl_done
-    jmp .rl_drain
 
-.rl_eof:
-.rl_done:
-    mov byte [esi + edx], 0         ; Null-terminate string
+.null_terminate_and_return:
+    mov byte [esi + edx], 0
     pop esi
     pop edx
     pop ecx
     pop ebx
-    pop eax
     ret
 
-; --- Read Line into input_buf (sys_read) ---
+; --- Read Line into input_buf ---
 read_input:
     push edi
     push ecx
@@ -1678,41 +945,34 @@ read_input:
     pop edi
     ret
 
-; --- Read String with Length Limit (delegates to read_line) ---
-; EDI = destination buffer, ECX = max capacity
-read_line_string:
-    call read_line
-    ret
-
 ; --- Read Positive Integer from Stdin into EAX ---
 read_number:
     push ebx
     push ecx
     push edx
     push esi
-
     call read_input
     xor eax, eax
     mov esi, input_buf
 
-.parse_loop:
+.parse_digits_loop:
     movzx edx, byte [esi]
     cmp dl, 0
-    je .done_parse
+    je .finish_number_parsing
     cmp dl, '0'
-    jb .skip_char
+    jb .skip_non_digit_character
     cmp dl, '9'
-    ja .skip_char
+    ja .skip_non_digit_character
 
     sub dl, '0'
     imul eax, 10
     add eax, edx
 
-.skip_char:
+.skip_non_digit_character:
     inc esi
-    jmp .parse_loop
+    jmp .parse_digits_loop
 
-.done_parse:
+.finish_number_parsing:
     pop esi
     pop edx
     pop ecx
@@ -1727,4 +987,3 @@ pause_enter:
     call read_input
     pop eax
     ret
-
